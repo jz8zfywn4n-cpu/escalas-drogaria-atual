@@ -35,7 +35,7 @@ function save(){try{localStorage.setItem('atual-v2',JSON.stringify(state))}catch
 function dates(){let d=date($('month').value+'-01'),a=[];while(key(d).slice(0,7)===$('month').value){a.push(key(d));d.setDate(d.getDate()+1)}return a}function weeks(){let a=dates(),d=date(a[0]);d.setDate(d.getDate()-(d.getDay()+6)%7);let out=[];while(key(d)<=a.at(-1)){let w=[];for(let i=0;i<7;i++){w.push(key(d));d.setDate(d.getDate()+1)}out.push(w)}return out}
 function special(d){return date(d).getDay()===0||(state.holidays[d.slice(0,7)]||'').split(',').map(x=>x.trim()).includes(d)}function bounds(d){return special(d)?[dow(d)===0?420:480,720]:[420,date(d).getDay()===6?1140:1200]}function time(n){return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')}function mins(s){let [h,m]=s.split(':').map(Number);return h*60+m}function duration(v){return v?mins(v.end)-mins(v.start)-(v.lunch1&&v.lunch2?mins(v.lunch2)-mins(v.lunch1):0):0}function shift(p,d,i){let [a,b]=bounds(d);if(special(d))return {start:time(a),end:time(b),lunch1:'',lunch2:''};let start=p.team==='M'?a:b-600,end=p.team==='M'?Math.min(b,a+600):b,l=start+240+(i%2)*60;return {start:time(start),end:time(end),lunch1:time(l),lunch2:time(l+60)}}
 function add(g){let n=$('name').value.trim();if(!n)return;state.people.push({id:String(Date.now()),name:n,team:g?'G':'T'});$('name').value='';save();render()}function change(id,k,v){state.people.find(p=>p.id===id)[k]=v;save();render()}function remove(id){if(confirm('Excluir do cadastro?')){state.people=state.people.filter(p=>p.id!==id);save();render()}}
-const fixed=p=>p.fixed??(/^erika brito$/.test(p.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLowerCase())?[3,5]:[])
+const fixed=p=>(/^erika brito$/.test(p.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLowerCase())?[3,5]:(p.fixed??[]))
 const dow=d=>date(d).getDay()
 function rules(p,i){
  if(p.team==='G')return ''
@@ -60,7 +60,7 @@ function planWeek(w){
  function search(k,arr){if(k===ps.length){let z=arr.reduce((v,o,i)=>v+o.reduce((n,j)=>n+((j+i+Math.floor(date(w[0])/604800000))%5),0),0);if(z<cost){cost=z;best=arr.slice()}return}for(let o of choices[k])if(!o.some(j=>j<6&&!closed(w[j])&&arr.some(a=>a.includes(j))))search(k+1,[...arr,o])}
  search(0,[]);if(!best)return null;
  let rows={};for(let d of w){rows[d]={};for(let p of gs){rows[d][p.id]=closed(d)?null:special(d)?(assignment(d).ids.includes(p.id)?shift(p,d,0):null):state.schedule[d]?.[p.id]!==undefined?state.schedule[d][p.id]:dow(d)>=1&&dow(d)<=5?{start:'08:00',end:'13:00',lunch1:'',lunch2:''}:null}}
- ps.forEach((p,i)=>{let regular=w.filter((d,j)=>!best[i].includes(j)&&!special(d)),remaining=state.hours*60-w.filter((d,j)=>!best[i].includes(j)&&special(d)).reduce((n,d)=>n+bounds(d)[1]-bounds(d)[0],0);for(let [j,d] of w.entries()){if(best[i].includes(j))rows[d][p.id]=null;else if(special(d))rows[d][p.id]=shift(p,d,i);else{let net=Math.min(600,Math.round(remaining/regular.length)),[a,b]=bounds(d),start=i%2?Math.min(660,b-net-60):a,l=Math.max(start+60,Math.min(780,start+net-60));rows[d][p.id]={start:time(start),end:time(start+net+60),lunch1:time(l),lunch2:time(l+60)}}}});
+ ps.forEach((p,i)=>{let regular=w.filter((d,j)=>!best[i].includes(j)&&!special(d)),remaining=state.hours*60-w.filter((d,j)=>!best[i].includes(j)&&special(d)).reduce((n,d)=>n+bounds(d)[1]-bounds(d)[0],0);let nets=regular.map(()=>0);let need=remaining;for(let k=0;k<regular.length;k++){let d=regular[k],j=w.indexOf(d),working=ps.filter((q,qi)=>!best[qi].includes(j)),opener=working.find(q=>!/renata/i.test(q.name));if(working.length===2&&opener===p){nets[k]=bounds(d)[1]-bounds(d)[0]-180;need-=nets[k]}}let free=nets.filter(n=>!n).length;for(let k=0;k<nets.length;k++)if(!nets[k]){nets[k]=Math.min(600,Math.round(need/free));need-=nets[k];free--}for(let [j,d] of w.entries()){if(best[i].includes(j))rows[d][p.id]=null;else if(special(d))rows[d][p.id]=shift(p,d,i);else{let net=nets[regular.indexOf(d)],[a,b]=bounds(d),start=i%2?Math.min(660,b-net-60):a,l=Math.max(start+60,Math.min(780,start+net-60));rows[d][p.id]={start:time(start),end:time(start+net+60),lunch1:time(l),lunch2:time(l+60)}}}});
  return rows;
 }
 function applyWeeks(ws){let plans=ws.map(w=>planWeek(w));if(plans.some(p=>!p))return alert('Não foi possível distribuir duas folgas sem coincidência em dias úteis. Confira feriados, folgas fixas e domingos. Nenhuma escala foi substituída.');for(let rows of plans)for(let d in rows){state.schedule[d]=rows[d];suggestLunch(d)}save();render()}
@@ -69,9 +69,9 @@ function recalcWeek(d){let w=weeks().find(w=>w.includes(d));if(w&&confirm('Recal
 function suggestLunch(d){
  if(closed(d)||special(d))return;
  let staff=state.people.filter(p=>p.team!=='G'&&state.schedule[d]?.[p.id]), bosses=state.people.filter(p=>p.team==='G'), row=state.schedule[d], [a,b]=bounds(d);
- let opts=staff.map(p=>{let v=row[p.id],net=duration(v),out=[];for(let pause of [60,90,120])for(let start=a;start<=660;start+=15){let end=start+net+pause;if(end>b||end<=780)continue;for(let l=660;l+pause<=900;l+=15){if(l-start<60||end-l-pause<60||l-start>360||end-l-pause>360)continue;out.push({start:time(start),end:time(end),lunch1:time(l),lunch2:time(l+pause)})}}return out});
+ let opts=staff.map(p=>{let v=row[p.id],net=duration(v),out=[];for(let pause of [60,90,120,150,180])for(let start=a;start<=660;start+=15){let end=start+net+pause;if(end>b||end<=780)continue;for(let l=660;l+pause<=960;l+=15){if(l-start<60||end-l-pause<60||l-start>360||end-l-pause>360)continue;out.push({start:time(start),end:time(end),lunch1:time(l),lunch2:time(l+pause)})}}return out});
  if(!staff.length||opts.some(o=>!o.length))return;
- function score(vs){let z=0;for(let t=a;t<b;t+=15){let on=vs.filter(v=>active(v,t)).length,g=bosses.filter(p=>active(row[p.id],t)).length;let n=on+g;z+=Math.max(0,2-n)*((t<540||t>=960)?40:15);if(t===a)z+=Math.max(0,1-on)*10000000;if(t+15>=b)z+=Math.max(0,2-on)*10000000;let ren=staff.findIndex(p=>/renata/i.test(p.name));if(ren>=0&&active(vs[ren],t)&&n<2)z+=100;let breaks=vs.filter(v=>mins(v.lunch1)<=t&&t<mins(v.lunch2)).length;z+=Math.max(0,breaks-1)*25;}return z+vs.reduce((n,v)=>n+(mins(v.lunch2)-mins(v.lunch1)-60)/30,0)}
+ function score(vs){let z=0;for(let t=a;t<b;t+=15){let on=vs.filter(v=>active(v,t)).length,g=bosses.filter(p=>active(row[p.id],t)).length;let n=on+g;z+=Math.max(0,2-n)*((t<540||t>=960)?40:15);if(t===a)z+=Math.max(0,1-on)*10000000;if(t>=b-60)z+=Math.max(0,2-on)*10000000;let ren=staff.findIndex(p=>/renata/i.test(p.name));if(ren>=0&&active(vs[ren],t)&&n<2)z+=1000000;let breaks=vs.filter(v=>mins(v.lunch1)<=t&&t<mins(v.lunch2)).length;z+=Math.max(0,breaks-1)*25;}return z+vs.reduce((n,v)=>n+(mins(v.lunch2)-mins(v.lunch1)-60)/30,0)}
  let best=staff.map((p,i)=>opts[i][0]), cost=score(best);
  // Reserve an opener and two closers whenever the daily net hours allow it.
  for(let opener=0;opener<staff.length;opener++){let trial=opts.map((o,i)=>i===opener?o.find(v=>mins(v.start)===a):o.find(v=>mins(v.end)===b));if(trial.every(Boolean)){let c=score(trial);if(c<cost){best=trial;cost=c}}}
@@ -97,7 +97,7 @@ function calendar(a,ps){
  $('calendar').innerHTML=tabs+'<p class="calLegend">Folga • Trabalha • Gestor. Cada cartão mostra entrada, saída e intervalo de almoço. Toque para editar.</p>'+html+'</table>';
 }
 function checks(d,s,staff,issues){
- if(!closed(d)){let [a,b]=bounds(d),people=special(d)?state.people:staff;if(!people.some(p=>active(s[p.id],a)))issues.push('SEM ABERTURA às '+time(a));if(people.filter(p=>active(s[p.id],b-1)).length<2)issues.push('FECHAMENTO INCOMPLETO às '+time(b)+' — necessário duas pessoas');}
+ if(!closed(d)){let [a,b]=bounds(d),people=special(d)?state.people:staff;if(!people.some(p=>active(s[p.id],a)))issues.push('SEM ABERTURA às '+time(a));if(Array.from({length:60},(_,i)=>b-60+i).some(t=>people.filter(p=>active(s[p.id],t)).length<2))issues.push('FECHAMENTO INCOMPLETO às '+time(b)+' — necessário duas pessoas');}
 
  for(let p of staff){
   let v=s[p.id],f=fixed(p),n=esc(p.name)+' • '
@@ -106,7 +106,7 @@ function checks(d,s,staff,issues){
   if(!v)continue
   let [a,b]=bounds(d)
   if(mins(v.start)<a||mins(v.end)>b)issues.push(n+'fora do expediente')
-  if(!special(d)&&(!v.lunch1||!v.lunch2||mins(v.lunch2)-mins(v.lunch1)<60||mins(v.start)>=720||mins(v.end)<=780||mins(v.lunch1)<660||mins(v.lunch2)>900||mins(v.start)>=mins(v.lunch1)||mins(v.end)<=mins(v.lunch2)))issues.push(n+'revisar trabalho manhã e tarde e intervalo de almoço');
+  if(!special(d)&&(!v.lunch1||!v.lunch2||mins(v.lunch2)-mins(v.lunch1)<60||mins(v.start)>=720||mins(v.end)<=780||mins(v.lunch1)<660||mins(v.lunch2)>960||mins(v.start)>=mins(v.lunch1)||mins(v.end)<=mins(v.lunch2)))issues.push(n+'revisar trabalho manhã e tarde e intervalo de almoço');
   if(duration(v)>480)issues.push(n+'mais de 8h • verificar compensação')
   if(duration(v)>360&&(!v.lunch1||mins(v.lunch2)-mins(v.lunch1)<60))issues.push(n+'revisar intervalo')
   let prev=date(d)
