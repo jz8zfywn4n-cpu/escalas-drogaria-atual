@@ -71,8 +71,10 @@ function suggestLunch(d){
  let staff=state.people.filter(p=>p.team!=='G'&&state.schedule[d]?.[p.id]), bosses=state.people.filter(p=>p.team==='G'), row=state.schedule[d], [a,b]=bounds(d);
  let opts=staff.map(p=>{let v=row[p.id],net=duration(v),out=[];for(let pause of [60,90,120])for(let start=a;start<=660;start+=15){let end=start+net+pause;if(end>b||end<=780)continue;for(let l=660;l+pause<=900;l+=15){if(l-start<60||end-l-pause<60||l-start>360||end-l-pause>360)continue;out.push({start:time(start),end:time(end),lunch1:time(l),lunch2:time(l+pause)})}}return out});
  if(!staff.length||opts.some(o=>!o.length))return;
- function score(vs){let z=0;for(let t=a;t<b;t+=15){let on=vs.filter(v=>active(v,t)).length,g=bosses.filter(p=>active(row[p.id],t)).length;let n=on+g;z+=Math.max(0,2-n)*((t<540||t>=960)?40:15);if(t===a)z+=Math.max(0,1-on)*100000;if(t+15>=b)z+=Math.max(0,2-on)*1000000;let ren=staff.findIndex(p=>/renata/i.test(p.name));if(ren>=0&&active(vs[ren],t)&&n<2)z+=100;let breaks=vs.filter(v=>mins(v.lunch1)<=t&&t<mins(v.lunch2)).length;z+=Math.max(0,breaks-1)*25;}return z+vs.reduce((n,v)=>n+(mins(v.lunch2)-mins(v.lunch1)-60)/30,0)}
+ function score(vs){let z=0;for(let t=a;t<b;t+=15){let on=vs.filter(v=>active(v,t)).length,g=bosses.filter(p=>active(row[p.id],t)).length;let n=on+g;z+=Math.max(0,2-n)*((t<540||t>=960)?40:15);if(t===a)z+=Math.max(0,1-on)*10000000;if(t+15>=b)z+=Math.max(0,2-on)*10000000;let ren=staff.findIndex(p=>/renata/i.test(p.name));if(ren>=0&&active(vs[ren],t)&&n<2)z+=100;let breaks=vs.filter(v=>mins(v.lunch1)<=t&&t<mins(v.lunch2)).length;z+=Math.max(0,breaks-1)*25;}return z+vs.reduce((n,v)=>n+(mins(v.lunch2)-mins(v.lunch1)-60)/30,0)}
  let best=staff.map((p,i)=>opts[i][0]), cost=score(best);
+ // Reserve an opener and two closers whenever the daily net hours allow it.
+ for(let opener=0;opener<staff.length;opener++){let trial=opts.map((o,i)=>i===opener?o.find(v=>mins(v.start)===a):o.find(v=>mins(v.end)===b));if(trial.every(Boolean)){let c=score(trial);if(c<cost){best=trial;cost=c}}}
  for(let pass=0;pass<4;pass++)for(let i=0;i<staff.length;i++){for(let v of opts[i]){let trial=best.slice();trial[i]=v;let c=score(trial);if(c<cost){best=trial;cost=c}}}
  staff.forEach((p,i)=>row[p.id]=best[i]);
 }
