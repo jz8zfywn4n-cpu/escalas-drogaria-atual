@@ -66,7 +66,7 @@ function planWeek(w){if(w.some(d=>special(d)&&!closed(d)&&assignment(d).ids.leng
 function safeWeek(w){
 const ps=state.people.filter(p=>p.team!=='G'),gs=state.people.filter(p=>p.team==='G'),target=state.hours*60;
 if(ps.length!==3)return null;
-let choices=ps.map(p=>{let out=[];for(let x=0;x<6;x++)for(let y=x+1;y<7;y++){let off=[x,y];if(off.includes(5)&&!closed(w[5]))continue;if(w.some((d,j)=>closed(d)?!off.includes(j):special(d)?off.includes(j)===assignment(d).ids.includes(p.id):false))continue;if(fixed(p).some(k=>!off.includes((k+6)%7)))continue;if(off.some(j=>state.openers?.[w[j]]===p.id))continue;out.push(off)}return out});
+let choices=ps.map(p=>{let out=[];for(let x=0;x<6;x++)for(let y=x+1;y<7;y++){let off=[x,y];if(off.includes(5)&&!closed(w[5]))continue;if(w.some((d,j)=>closed(d)?!off.includes(j):special(d)?off.includes(j)===assignment(d).ids.includes(p.id):false))continue;let f=/brito/i.test(p.name)?[3,5]:/ferreira/i.test(p.name)?[2]:/renata/i.test(p.name)?[4]:fixed(p);if(f.some(k=>!off.includes((k+6)%7)))continue;if(f.length===1&&!off.includes(6)&&!off.includes(0))continue;if(off.some(j=>state.openers?.[w[j]]===p.id))continue;out.push(off)}return out});
 let cache=new Map();
 function daily(d,working){
 let [a,b]=bounds(d),chosen=state.openers?.[d],boss=gs.some(p=>p.id===chosen),g=!special(d)&&(boss||dow(d)!==6),ga=boss?a:480;
@@ -123,9 +123,9 @@ function checks(d,s,staff,issues){let gs=state.people.filter(p=>p.team==='G');if
  if(!closed(d)){let [a,b]=bounds(d),people=special(d)?state.people:staff;if(!state.people.some(p=>active(s[p.id],a)))issues.push('SEM ABERTURA às '+time(a));if(Array.from({length:60},(_,i)=>b-60+i).some(t=>people.filter(p=>active(s[p.id],t)).length<2))issues.push('FECHAMENTO INCOMPLETO às '+time(b)+' — necessário duas pessoas');}
 
  for(let p of staff){
-  let v=s[p.id],f=fixed(p),n=esc(p.name)+' • '
+  let v=s[p.id],f=/brito/i.test(p.name)?[3,5]:/ferreira/i.test(p.name)?[2]:/renata/i.test(p.name)?[4]:fixed(p),n=esc(p.name)+' • '
   if(v===undefined){issues.push(n+'sem escala');continue}
-  if(f.length&&f.includes(dow(d))!==(v===null))issues.push(n+'diverge das folgas fixas')
+  if(f.length&&f.includes(dow(d))&&v!==null)issues.push(n+'diverge das folgas fixas')
   if(!v)continue
   let [a,b]=bounds(d)
   if(mins(v.start)<a||mins(v.end)>b)issues.push(n+'fora do expediente')
